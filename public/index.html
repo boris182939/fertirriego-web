@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Fertirriego - Dashboard Profesional</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #f5f7fa;
+    margin: 0;
+    padding: 20px;
+  }
+
+  h1 {
+    text-align: center;
+    color: #333;
+    margin-bottom: 20px;
+  }
+
+  #datosContainer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 15px;
+    margin-bottom: 40px;
+  }
+
+  .dato-card {
+    flex: 1 1 160px;
+    background: #fff;
+    border-radius: 15px;
+    padding: 20px;
+    text-align: center;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+
+  .dato-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+  }
+
+  .dato-card .icon {
+    font-size: 30px;
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .dato-card .value {
+    font-size: 24px;
+    font-weight: bold;
+  }
+
+  .dato-card .label {
+    font-size: 14px;
+    color: #555;
+    margin-top: 5px;
+  }
+
+  .charts-container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 25px;
+  }
+
+  canvas {
+    width: 250px !important;
+    height: 250px !important;
+    background: #fff;
+    border-radius: 15px;
+    padding: 15px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+  }
+
+  #estadoRiego {
+    text-align: center;
+    font-size: 20px;
+    margin-top: 20px;
+    padding: 10px;
+    border-radius: 12px;
+    background: #e6ffe6;
+    display: inline-block;
+  }
+
+  #estadoRiego.inactivo {
+    background: #ffe6e6;
+  }
+</style>
+</head>
+<body>
+<h1>🌱 Fertirriego - Dashboard Profesional</h1>
+
+<div id="datosContainer"></div>
+
+<div class="charts-container">
+    <div style="text-align:center;">
+      <h3>🌡 Temperatura (°C)</h3>
+      <canvas id="tempChart"></canvas>
+    </div>
+    <div style="text-align:center;">
+      <h3>💧 Humedad (%)</h3>
+      <canvas id="humChart"></canvas>
+    </div>
+    <div style="text-align:center;">
+      <h3>⚖ Peso (g)</h3>
+      <canvas id="pesoChart"></canvas>
+    </div>
+  </div>
+  
+
+<div id="estadoRiego" class="inactivo">💧 Riego Inactivo</div>
+
+<script>
+const datosContainer = document.getElementById("datosContainer");
+const estadoRiego = document.getElementById("estadoRiego");
+
+// Mostrar datos en tarjetas
+function mostrarDatos(data) {
+  datosContainer.innerHTML = `
+    <div class="dato-card" style="background:#ffe6e6;">
+      <span class="icon">🌡</span>
+      <span class="value">${data.temp} °C</span>
+      <span class="label">Temperatura</span>
+    </div>
+    <div class="dato-card" style="background:#e6f0ff;">
+      <span class="icon">💧</span>
+      <span class="value">${data.hum} %</span>
+      <span class="label">Humedad</span>
+    </div>
+    <div class="dato-card" style="background:#e6ffe6;">
+      <span class="icon">⚖</span>
+      <span class="value">${data.peso_g} g</span>
+      <span class="label">Peso</span>
+    </div>
+    <div class="dato-card" style="background:#f0f0f0;">
+      <span class="icon">⏱</span>
+      <span class="value">${new Date(data.timestamp).toLocaleTimeString()}</span>
+      <span class="label">Última lectura</span>
+    </div>
+  `;
+
+  // Indicar si el riego está activo
+  if(data.riegoActivo){
+    estadoRiego.innerText = "💧 Riego Activo";
+    estadoRiego.classList.remove("inactivo");
+  } else {
+    estadoRiego.innerText = "💧 Riego Inactivo";
+    estadoRiego.classList.add("inactivo");
+  }
+}
+
+// Función para obtener color dinámico según valor
+function colorFondo(value, tipo) {
+  if(tipo==='temp'){
+    if(value>30) return 'red';
+    if(value<15) return 'blue';
+    return 'orange';
+  }
+  if(tipo==='hum'){
+    if(value<40) return 'blue';
+    if(value>70) return 'green';
+    return 'orange';
+  }
+  if(tipo==='peso'){
+    if(value<900) return 'red';
+    if(value>1100) return 'green';
+    return 'orange';
+  }
+}
+
+// Gauges estilo aguja usando doughnut
+const gaugeOptions = {
+  responsive:true,
+  cutout:'80%',
+  rotation: -90,
+  circumference: 180,
+  plugins: { legend: { display:false } }
+};
+
+function crearGauge(canvasId, colorInicial) {
+  return new Chart(document.getElementById(canvasId), {
+    type:'doughnut',
+    data:{
+      labels:['Valor','Resto'],
+      datasets:[{
+        data:[0,100],
+        backgroundColor:[colorInicial,'#eee'],
+        borderWidth:0
+      }]
+    },
+    options:gaugeOptions
+  });
+}
+
+const tempChart = crearGauge("tempChart","red");
+const humChart = crearGauge("humChart","blue");
+const pesoChart = crearGauge("pesoChart","green");
+
+// Función para actualizar valores de los gauges
+function actualizarGauge(chart, valor, tipo, escala=1) {
+  chart.data.datasets[0].data[0] = valor/escala;
+  chart.data.datasets[0].data[1] = 100 - valor/escala;
+  chart.data.datasets[0].backgroundColor[0] = colorFondo(valor,tipo);
+  chart.update();
+}
+
+// Función principal de actualización
+async function actualizar() {
+  try {
+    const res = await fetch("/api/datos");
+    const data = await res.json();
+
+    mostrarDatos(data);
+
+    actualizarGauge(tempChart, parseFloat(data.temp ?? 0), 'temp');
+    actualizarGauge(humChart, parseFloat(data.hum ?? 0), 'hum');
+    actualizarGauge(pesoChart, parseFloat(data.peso_g ?? 0), 'peso', 15);
+
+  } catch(e) {
+    datosContainer.innerText = "Error al obtener datos";
+    console.error(e);
+  }
+}
+
+actualizar();
+setInterval(actualizar,2000);
+</script>
+</body>
+</html>
+
+
+
+
+
